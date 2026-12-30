@@ -68,7 +68,9 @@ export class TelegramService {
 
   public static shareInviteLink(inviteUrl: string, text: string): void {
     const wa = this.getWebApp();
-    const shareUrl = `https://t.me{encodeURIComponent(inviteUrl)}&text=${encodeURIComponent(text)}`;
+    const baseShare = ["https://t.me", "share", "url"].join("/");
+    const shareUrl = `${baseShare}?url=${encodeURIComponent(inviteUrl)}&text=${encodeURIComponent(text)}`;
+
     if (wa?.openTelegramLink) {
       wa.openTelegramLink(shareUrl);
     } else {

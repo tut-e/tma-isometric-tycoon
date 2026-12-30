@@ -19,7 +19,11 @@ export function FriendsTab({
 }: FriendsTabProps) {
   const [copied, setCopied] = useState(false);
 
-  const inviteUrl = `https://t.me{user.id}`;
+  const botUsername = "cyberroast_tycoon_bot";
+  const appShortName = "game";
+
+  const baseUrl = ["https://t.me", botUsername, appShortName].join("/");
+  const inviteUrl = `${baseUrl}?startapp=ref_${user.id}`;
 
   const handleCopy = async () => {
     try {
