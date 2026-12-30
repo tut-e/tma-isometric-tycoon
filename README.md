@@ -2,7 +2,7 @@
 
 An isometric 2.5D idle-tycoon web game built with **TypeScript**, **HTML5 Canvas**, and **React** for **Telegram Mini Apps**. Designed for high D1/D7 user retention, viral referral growth, and interactive economy progression.
 
-**[Live Demo](https://vercel.app)** _(replace with your Vercel/Netlify link after deploy)_
+**[Live Demo](https://tma-isometric-tycoon.vercel.app/)**
 
 ---
 
