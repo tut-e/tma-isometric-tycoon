@@ -1,5 +1,15 @@
 import { IsoMath } from "./iso/IsoMath";
 import { IsoRenderer, type TileModule } from "./iso/IsoRenderer";
+import { SoundManager } from "./core/SoundManager";
+
+interface DataPacket {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  progress: number;
+  color: string;
+}
 
 export interface TycoonCallbacks {
   onTapEarn: (amount: number) => void;
@@ -41,6 +51,10 @@ export class TycoonEngine {
   private hoveredTile: { x: number; y: number } | null = null;
   private tapValue = 1;
 
+  private packets: DataPacket[] = [];
+  private packetSpawnTimer = 0;
+  private sound = new SoundManager();
+
   constructor(
     canvas: HTMLCanvasElement,
     initialModules: TileModule[],
@@ -70,6 +84,10 @@ export class TycoonEngine {
 
   public setTapValue(value: number): void {
     this.tapValue = value;
+  }
+
+  public setMuted(muted: boolean): void {
+    this.sound.setMuted(muted);
   }
 
   public destroy(): void {
@@ -173,6 +191,8 @@ export class TycoonEngine {
       this.callbacks.onTileSelect(grid.x, grid.y, clickedModule);
     }
 
+    this.sound.playTap(Boolean(clickedModule));
+
     // Начисление за тап и всплывающий текст
     const earned = clickedModule ? this.tapValue * 2 : this.tapValue;
     this.callbacks.onTapEarn(earned);
@@ -202,6 +222,53 @@ export class TycoonEngine {
   }
 
   private update(dt: number): void {
+    // Спавн потоков данных между модулями
+    if (this.modules.length >= 2) {
+      this.packetSpawnTimer += dt;
+      if (this.packetSpawnTimer >= 0.65) {
+        this.packetSpawnTimer = 0;
+        const idxA = Math.floor(Math.random() * this.modules.length);
+        let idxB = Math.floor(Math.random() * (this.modules.length - 1));
+        if (idxB >= idxA) idxB += 1;
+
+        const modA = this.modules[idxA];
+        const modB = this.modules[idxB];
+        const pA = IsoMath.gridToScreen(
+          modA.gridX,
+          modA.gridY,
+          this.tileWidth,
+          this.tileHeight,
+          this.originX,
+          this.originY,
+        );
+        const pB = IsoMath.gridToScreen(
+          modB.gridX,
+          modB.gridY,
+          this.tileWidth,
+          this.tileHeight,
+          this.originX,
+          this.originY,
+        );
+
+        this.packets.push({
+          fromX: pA.x,
+          fromY: pA.y - 22,
+          toX: pB.x,
+          toY: pB.y - 22,
+          progress: 0,
+          color: "#38bdf8",
+        });
+      }
+    }
+
+    for (let i = this.packets.length - 1; i >= 0; i--) {
+      const pkt = this.packets[i];
+      pkt.progress += dt * 1.35;
+      if (pkt.progress >= 1) {
+        this.packets.splice(i, 1);
+      }
+    }
+
     // Плавное возвращение блоков после подпрыгивания
     for (const mod of this.modules) {
       if (mod.bounceOffset > 0) {
@@ -271,6 +338,22 @@ export class TycoonEngine {
         this.originX,
         this.originY,
       );
+    }
+
+    // 2.5. Потоки данных между модулями
+    for (const pkt of this.packets) {
+      const x = pkt.fromX + (pkt.toX - pkt.fromX) * pkt.progress;
+      const arcLift = Math.sin(pkt.progress * Math.PI) * 18; // Лёгкая дуга в воздухе
+      const y = pkt.fromY + (pkt.toY - pkt.fromY) * pkt.progress - arcLift;
+
+      this.ctx.save();
+      this.ctx.fillStyle = pkt.color;
+      this.ctx.shadowColor = pkt.color;
+      this.ctx.shadowBlur = 8;
+      this.ctx.beginPath();
+      this.ctx.arc(x, y, 3, 0, Math.PI * 2);
+      this.ctx.fill();
+      this.ctx.restore();
     }
 
     // 3. Рисуем всплывающие суммы дохода
