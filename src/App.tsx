@@ -8,11 +8,14 @@ import {
 } from "./config/gameBalance";
 import { TycoonEngine } from "./engine/TycoonEngine";
 import type { TileModule } from "./engine/iso/IsoRenderer";
+import { TelegramService } from "./services/TelegramService";
 import { BottomNav, type TabId } from "./ui/components/BottomNav";
+import { FriendsTab } from "./ui/components/FriendsTab";
 import { OfflineModal } from "./ui/components/OfflineModal";
+import { QuestsTab } from "./ui/components/QuestsTab";
 import { UpgradesTab } from "./ui/components/UpgradesTab";
 
-const STORAGE_KEY = "tma_tycoon_save_v1";
+const STORAGE_KEY = "tma_tycoon_save_v2";
 
 const INITIAL_MODULES: TileModule[] = [
   { id: "desk-1", gridX: 1, gridY: 1, type: "desk", level: 1, bounceOffset: 0 },
@@ -22,16 +25,32 @@ interface SaveState {
   balance: number;
   modules: TileModule[];
   lastSavedAt: number;
+  streakDay: number;
+  lastDailyClaimDate: string | null;
+  completedQuests: string[];
+  referralsCount: number;
 }
 
-function loadInitialSave(): {
-  balance: number;
-  modules: TileModule[];
-  offline: { earned: number; seconds: number } | null;
-} {
+function getTodayKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function loadInitialSave() {
+  const today = getTodayKey();
+  const fallback = {
+    balance: 0,
+    modules: INITIAL_MODULES,
+    offline: null as { earned: number; seconds: number } | null,
+    streakDay: 1,
+    canClaimDaily: true,
+    lastDailyClaimDate: null as string | null,
+    completedQuests: [] as string[],
+    referralsCount: 0,
+  };
+
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { balance: 0, modules: INITIAL_MODULES, offline: null };
+    if (!raw) return fallback;
 
     const parsed: SaveState = JSON.parse(raw);
     const modules =
@@ -40,29 +59,49 @@ function loadInitialSave(): {
         : INITIAL_MODULES;
     const balance = typeof parsed.balance === "number" ? parsed.balance : 0;
 
-    // Считаем офлайн-доход (максимум за 4 часа)
     const elapsedSec = Math.floor(
       (Date.now() - (parsed.lastSavedAt || Date.now())) / 1000,
     );
     const incomePerSec = calculateIncomePerSec(modules);
+    let offline = null;
 
     if (elapsedSec >= 15 && incomePerSec > 0) {
       const cappedSec = Math.min(elapsedSec, 4 * 3600);
-      return {
-        balance,
-        modules,
-        offline: { earned: cappedSec * incomePerSec, seconds: cappedSec },
-      };
+      offline = { earned: cappedSec * incomePerSec, seconds: cappedSec };
     }
 
-    return { balance, modules, offline: null };
+    const lastClaim = parsed.lastDailyClaimDate ?? null;
+    const canClaimDaily = lastClaim !== today;
+    let streakDay = parsed.streakDay || 1;
+    if (lastClaim && lastClaim !== today) {
+      const yesterday = new Date(Date.now() - 86400000)
+        .toISOString()
+        .slice(0, 10);
+      streakDay =
+        lastClaim === yesterday ? (streakDay >= 7 ? 1 : streakDay + 1) : 1;
+    }
+
+    return {
+      balance,
+      modules,
+      offline,
+      streakDay,
+      canClaimDaily,
+      lastDailyClaimDate: lastClaim,
+      completedQuests: Array.isArray(parsed.completedQuests)
+        ? parsed.completedQuests
+        : [],
+      referralsCount:
+        typeof parsed.referralsCount === "number" ? parsed.referralsCount : 0,
+    };
   } catch {
-    return { balance: 0, modules: INITIAL_MODULES, offline: null };
+    return fallback;
   }
 }
 
 export function App() {
   const initial = useRef(loadInitialSave()).current;
+  const tgUser = useRef(TelegramService.getUser()).current;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<TycoonEngine | null>(null);
@@ -72,10 +111,23 @@ export function App() {
   const [activeTab, setActiveTab] = useState<TabId>("office");
   const [offlineReward, setOfflineReward] = useState(initial.offline);
 
+  const [streakDay] = useState(initial.streakDay);
+  const [canClaimDaily, setCanClaimDaily] = useState(initial.canClaimDaily);
+  const [lastDailyClaimDate, setLastDailyClaimDate] = useState(
+    initial.lastDailyClaimDate,
+  );
+  const [completedQuests, setCompletedQuests] = useState<string[]>(
+    initial.completedQuests,
+  );
+  const [referralsCount, setReferralsCount] = useState(initial.referralsCount);
+
   const incomePerSec = calculateIncomePerSec(modules);
   const tapValue = calculateTapValue(modules);
 
-  // Инициализация изометрического движка (пересоздаётся при возврате на вкладку Офис)
+  useEffect(() => {
+    TelegramService.init();
+  }, []);
+
   useEffect(() => {
     if (activeTab !== "office" || !canvasRef.current) return;
 
@@ -91,13 +143,11 @@ export function App() {
     };
   }, [activeTab]);
 
-  // Синхронизация модулей и силы тапа с движком
   useEffect(() => {
     engineRef.current?.setModules(modules);
     engineRef.current?.setTapValue(tapValue);
   }, [modules, tapValue]);
 
-  // Тик пассивного дохода раз в секунду
   useEffect(() => {
     if (incomePerSec <= 0) return;
     const timer = window.setInterval(() => {
@@ -106,18 +156,28 @@ export function App() {
     return () => clearInterval(timer);
   }, [incomePerSec]);
 
-  // Автосохранение прогресса
   useEffect(() => {
     const payload: SaveState = {
       balance,
       modules,
       lastSavedAt: Date.now(),
+      streakDay,
+      lastDailyClaimDate,
+      completedQuests,
+      referralsCount,
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-  }, [balance, modules]);
-
+  }, [
+    balance,
+    modules,
+    streakDay,
+    lastDailyClaimDate,
+    completedQuests,
+    referralsCount,
+  ]);
   const handleUpgradeModule = (moduleId: string, cost: number) => {
     if (balance < cost) return;
+    TelegramService.hapticSuccess();
     setBalance((prev) => prev - cost);
     setModules((prev) =>
       prev.map((m) =>
@@ -129,7 +189,6 @@ export function App() {
   const handleBuildModule = (type: ModuleType, cost: number) => {
     if (balance < cost) return;
 
-    // Ищем первую свободную клетку на сетке 4x4
     const occupied = new Set(modules.map((m) => `${m.gridX},${m.gridY}`));
     let freeCell: { x: number; y: number } | null = null;
 
@@ -143,6 +202,7 @@ export function App() {
 
     if (!freeCell) return;
 
+    TelegramService.hapticSuccess();
     setBalance((prev) => prev - cost);
     const newMod: TileModule = {
       id: `${type}-${Date.now()}`,
@@ -153,16 +213,37 @@ export function App() {
       bounceOffset: 16,
     };
     setModules((prev) => [...prev, newMod]);
-    setActiveTab("office"); // Сразу показываем новый блок в комнате!
+    setActiveTab("office");
   };
 
   const handleClaimOffline = (multiplier: number) => {
     if (!offlineReward) return;
+    TelegramService.hapticSuccess();
     setBalance((prev) => prev + offlineReward.earned * multiplier);
     setOfflineReward(null);
   };
 
-  // Проверяем, хватает ли денег хотя бы на один апгрейд (для зелёной точки на вкладке)
+  const handleClaimDaily = (reward: number) => {
+    if (!canClaimDaily) return;
+    TelegramService.hapticSuccess();
+    setBalance((prev) => prev + reward);
+    setCanClaimDaily(false);
+    setLastDailyClaimDate(getTodayKey());
+  };
+
+  const handleCompleteQuest = (questId: string, reward: number) => {
+    if (completedQuests.includes(questId)) return;
+    TelegramService.hapticSuccess();
+    setBalance((prev) => prev + reward);
+    setCompletedQuests((prev) => [...prev, questId]);
+  };
+
+  const handleSimulateReferral = (bonus: number) => {
+    TelegramService.hapticSuccess();
+    setReferralsCount((prev) => prev + 1);
+    setBalance((prev) => prev + bonus);
+  };
+
   const canAffordAny = (
     ["desk", "coffee", "server", "ai_core"] as ModuleType[]
   ).some((type) => {
@@ -192,10 +273,9 @@ export function App() {
           background: "#090d16",
         }}
       >
-        {/* Верхняя шапка TMA */}
         <header
           style={{
-            padding: "14px 18px",
+            padding: "12px 16px",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
@@ -205,10 +285,27 @@ export function App() {
           }}
         >
           <div>
-            <div style={{ fontSize: 12, color: "#94a3b8" }}>
-              CyberRoast Studio · +${tapValue}/тап
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 12,
+                color: "#94a3b8",
+              }}
+            >
+              <span>👤 {tgUser.firstName}</span>
+              <span>·</span>
+              <span style={{ color: "#fbbf24" }}>+${tapValue}/тап</span>
             </div>
-            <div style={{ fontSize: 24, fontWeight: "bold", color: "#f8fafc" }}>
+            <div
+              style={{
+                fontSize: 23,
+                fontWeight: "bold",
+                color: "#f8fafc",
+                marginTop: 2,
+              }}
+            >
               ${balance.toLocaleString("en-US")}
             </div>
           </div>
@@ -226,7 +323,6 @@ export function App() {
           </div>
         </header>
 
-        {/* Контент активной вкладки */}
         {activeTab === "office" && (
           <div style={{ flex: 1, position: "relative" }}>
             <canvas
@@ -261,42 +357,31 @@ export function App() {
           />
         )}
 
-        {(activeTab === "quests" || activeTab === "friends") && (
-          <div
-            style={{
-              flex: 1,
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "center",
-              alignItems: "center",
-              padding: 24,
-              textAlign: "center",
-              color: "#94a3b8",
-            }}
-          >
-            <div style={{ fontSize: 36, marginBottom: 10 }}>
-              {activeTab === "quests" ? "🎯" : "👥"}
-            </div>
-            <h3 style={{ color: "#f8fafc", fontSize: 18 }}>
-              {activeTab === "quests"
-                ? "Ежедневные задания"
-                : "Реферальная программа"}
-            </h3>
-            <p style={{ fontSize: 13, marginTop: 6 }}>
-              Подключим в Спринте 3: 7-дневный стрик наград, подписки и
-              приглашение друзей.
-            </p>
-          </div>
+        {activeTab === "quests" && (
+          <QuestsTab
+            streakDay={streakDay}
+            canClaimDaily={canClaimDaily}
+            completedQuests={completedQuests}
+            modulesCount={modules.length}
+            onClaimDaily={handleClaimDaily}
+            onCompleteQuest={handleCompleteQuest}
+          />
         )}
 
-        {/* Нижняя навигация TMA */}
+        {activeTab === "friends" && (
+          <FriendsTab
+            user={tgUser}
+            referralsCount={referralsCount}
+            onSimulateReferral={handleSimulateReferral}
+          />
+        )}
+
         <BottomNav
           activeTab={activeTab}
           onSelect={setActiveTab}
-          canAffordAny={canAffordAny}
+          canAffordAny={canAffordAny || canClaimDaily}
         />
 
-        {/* Модалка офлайн-дохода */}
         {offlineReward && (
           <OfflineModal
             earned={offlineReward.earned}
