@@ -1,75 +1,51 @@
-# React + TypeScript + Vite
+# CyberRoast Tycoon — Isometric Telegram Mini App (TMA)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+An isometric 2.5D idle-tycoon web game built with **TypeScript**, **HTML5 Canvas**, and **React** for **Telegram Mini Apps**. Designed for high D1/D7 user retention, viral referral growth, and interactive economy progression.
 
-Currently, two official plugins are available:
+**[Live Demo](https://vercel.app)** _(replace with your Vercel/Netlify link after deploy)_
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+---
 
-## React Compiler
+## Key Features & Growth Mechanics
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **Custom 2.5D Isometric Canvas Engine:** Depth-sorted (Painter's Algorithm) isometric grid renderer with hover highlights, tap bounce physics, animated inter-module data packets, and floating income popups.
+- **Idle Economy & Offline Earnings:** Exponential upgrade cost curves, passive per-second revenue, persistent `localStorage` state, and an **Offline Earnings Modal** with a `2x` boost option upon return.
+- **Retention & Viral Loop:** 7-day Daily Streak reward calendar, progress & social quests, and a referral system with Telegram share integration.
+- **Telegram WebApp SDK Ready:** Native `HapticFeedback` vibrations, user profile detection (`initDataUnsafe`), and seamless browser fallback mode for instant testing without a bot wrapper.
 
-## Expanding the ESLint configuration
+---
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Architecture
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```text
+src/
+├── config/
+│   ├── gameBalance.ts      # Module stats, exponential cost formulas & income math
+│   └── retentionConfig.ts  # 7-day streak rewards & quest definitions
+├── engine/
+│   ├── core/
+│   │   └── SoundManager.ts # Procedural Web Audio API sound effects
+│   ├── iso/
+│   │   ├── IsoMath.ts      # 2:1 isometric grid-to-screen & hit-testing math
+│   │   └── IsoRenderer.ts  # 2.5D volumetric block & shadow Canvas renderer
+│   └── TycoonEngine.ts     # 60+ FPS game loop, depth sorting & data packet FX
+├── services/
+│   └── TelegramService.ts  # Safe Telegram WebApp API wrapper + browser mock
+└── ui/
+    ├── components/
+    │   ├── BottomNav.tsx   # Native TMA bottom navigation bar
+    │   ├── UpgradesTab.tsx # Module upgrades & grid expansion shop
+    │   ├── QuestsTab.tsx   # Daily streak calendar & quest list
+    │   ├── FriendsTab.tsx  # Referral link sharing & demo simulator
+    │   └── OfflineModal.tsx# Welcome-back idle income modal
+    └── App.tsx             # Game state, passive tick loop & auto-save
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+---
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Quick Start
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm install
+npm run dev
 ```
