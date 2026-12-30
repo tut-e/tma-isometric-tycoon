@@ -1,122 +1,124 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useRef, useState } from "react";
+import { TycoonEngine } from "./engine/TycoonEngine";
+import type { TileModule } from "./engine/iso/IsoRenderer";
 
-function App() {
-  const [count, setCount] = useState(0)
+const INITIAL_MODULES: TileModule[] = [
+  { id: "desk-1", gridX: 1, gridY: 1, type: "desk", level: 1, bounceOffset: 0 },
+  {
+    id: "server-1",
+    gridX: 2,
+    gridY: 1,
+    type: "server",
+    level: 1,
+    bounceOffset: 0,
+  },
+  {
+    id: "coffee-1",
+    gridX: 1,
+    gridY: 2,
+    type: "coffee",
+    level: 1,
+    bounceOffset: 0,
+  },
+];
+
+export function App() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<TycoonEngine | null>(null);
+
+  const [balance, setBalance] = useState(0);
+  const [modules] = useState<TileModule[]>(INITIAL_MODULES);
+
+  useEffect(() => {
+    if (!canvasRef.current) return;
+
+    const engine = new TycoonEngine(canvasRef.current, modules, {
+      onTapEarn: (amount) => setBalance((prev) => prev + amount),
+    });
+
+    engineRef.current = engine;
+    return () => engine.destroy();
+  }, []);
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "center",
+        height: "100dvh",
+        background: "#030712",
+      }}
+    >
+      <div
+        style={{
+          width: "100%",
+          maxWidth: 430,
+          height: "100%",
+          position: "relative",
+          display: "flex",
+          flexDirection: "column",
+          background: "#090d16",
+        }}
+      >
+        {/* Верхняя шапка в стиле Telegram Mini App */}
+        <header
+          style={{
+            padding: "16px 20px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            borderBottom: "1px solid #1e293b",
+            zIndex: 10,
+          }}
         >
-          Count is {count}
-        </button>
-      </section>
+          <div>
+            <div style={{ fontSize: 12, color: "#94a3b8" }}>
+              CyberRoast Studio
+            </div>
+            <div style={{ fontSize: 24, fontWeight: "bold", color: "#f8fafc" }}>
+              ${balance.toLocaleString("en-US")}
+            </div>
+          </div>
+          <div
+            style={{
+              background: "#1e293b",
+              padding: "6px 12px",
+              borderRadius: 999,
+              fontSize: 13,
+              color: "#34d399",
+              fontWeight: "bold",
+            }}
+          >
+            +$0 / сек
+          </div>
+        </header>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+        {/* Изометрическая комната */}
+        <div style={{ flex: 1, position: "relative" }}>
+          <canvas
+            ref={canvasRef}
+            style={{ width: "100%", height: "100%", display: "block" }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              bottom: 24,
+              left: 0,
+              right: 0,
+              padding: "0 24px",
+              textAlign: "center",
+              pointerEvents: "none",
+              color: "#64748b",
+              fontSize: 13,
+              lineHeight: 1.4,
+            }}
+          >
+            Тапайте по модулям в комнате, чтобы зарабатывать (x2 за точный клик)
+          </div>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+      </div>
+    </div>
+  );
 }
 
-export default App
+export default App;
